@@ -1596,6 +1596,8 @@
       margin: 16px 0 12px;
       overflow: hidden;
       cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
     }
 
 
@@ -1666,6 +1668,12 @@
       font-weight: 600;
       font-size: 12px;
       cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.15s ease, box-shadow 0.2s ease;
+    }
+    .sky-btn:active {
+      transform: scale(0.97);
+      box-shadow: 0 0 14px rgba(242, 216, 155, 0.45);
     }
 
     /* Gentle Reminders */
