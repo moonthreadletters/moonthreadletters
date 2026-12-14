@@ -3303,7 +3303,7 @@
 
     // Optional Google Sheets Sync (Google Apps Script Web App URL)
     // Leave empty ('') for standalone local mode, or paste your deployed Apps Script Web App URL below.
-    const SYNC_ENDPOINT = 'https://script.google.com/macros/s/AKfycbz4hcJ6Ezd7fhkkSLcDa6XDKOgciaCZSVQWY9j9lqe7BG-UhtZGNRTUvtxwuKdaaMiH/exec';
+    const SYNC_ENDPOINT = 'https://moonthread-letters-default-rtdb.firebaseio.com';
     const ARCHIVE_REMINDER_KEY = 'moonthread_last_archive_ts';
     const ARCHIVE_INTERVAL_MS = 60 * 24 * 60 * 60 * 1000; // 60 days (~2 months)
 
@@ -4041,7 +4041,9 @@
             if (i !== -1) state.letters.splice(i, 1);
             const sIdx = state.savedIds.indexOf(item.id);
             if (sIdx !== -1) state.savedIds.splice(sIdx, 1);
-            state.pendingLetters.unshift({ category: item.category, subtitle: item.subtitle || '', body: item.body });
+            const subItem = { id: item.id, category: item.category, subtitle: item.subtitle || '', body: item.body };
+            state.pendingLetters.unshift(subItem);
+            syncPush({ action: 'toSubmitted', ...subItem });
             saveState();
             renderCounts();
             renderStudio();
@@ -4058,6 +4060,7 @@
             if (i !== -1) state.letters.splice(i, 1);
             const sIdx = state.savedIds.indexOf(item.id);
             if (sIdx !== -1) state.savedIds.splice(sIdx, 1);
+            if (item && item.id) syncPush({ action: 'delete', id: item.id });
             saveState();
             renderCounts();
             renderStudio();
@@ -5500,68 +5503,134 @@
     })();
 
 
-    // Google Sheets Sync & 2-Month Keeper Archive Reminder
+    // Firebase Live Sync & 2-Month Keeper Archive Reminder
     function syncPush(payload) {
-      if (!SYNC_ENDPOINT) return;
+      if (!SYNC_ENDPOINT || !payload || !payload.action) return;
+      const base = SYNC_ENDPOINT.replace(/\/+$/, '');
+      const act = payload.action;
       try {
-        fetch(SYNC_ENDPOINT, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ ...payload, passcode: STUDIO_PASSCODE })
-        }).catch(() => {});
+        if (act === 'submit' || act === 'approve' || act === 'toDraft' || act === 'saveDraft' || act === 'toSubmitted') {
+          const id = String(payload.id || ('custom_' + Date.now()));
+          const status = act === 'approve' ? 'published' : ((act === 'toDraft' || act === 'saveDraft') ? 'draft' : 'submitted');
+          fetch(base + '/letters/' + encodeURIComponent(id) + '.json', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id,
+              status,
+              category: String(payload.category || 'For When Life Feels Heavy'),
+              subtitle: String(payload.subtitle || ''),
+              body: Array.isArray(payload.body) ? payload.body : [],
+              updatedAt: Date.now()
+            })
+          }).catch(() => {});
+        } else if (act === 'delete') {
+          if (!payload.id) return;
+          fetch(base + '/letters/' + encodeURIComponent(String(payload.id)) + '.json', {
+            method: 'DELETE'
+          }).catch(() => {});
+        } else if (act === 'addNote') {
+          const id = String(payload.id || ('note_' + Date.now()));
+          fetch(base + '/notes/' + encodeURIComponent(id) + '.json', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id,
+              text: String(payload.text || ''),
+              date: String(payload.date || new Date().toLocaleDateString()),
+              updatedAt: Date.now()
+            })
+          }).catch(() => {});
+        } else if (act === 'deleteNote') {
+          if (!payload.id) return;
+          fetch(base + '/notes/' + encodeURIComponent(String(payload.id)) + '.json', {
+            method: 'DELETE'
+          }).catch(() => {});
+        } else if (act === 'moon') {
+          fetch(base + '/meta/hopeCount.json')
+            .then(r => r.ok ? r.json() : 0)
+            .then(cur => {
+              const nextVal = Math.max(Number(cur) || 0, (state.userMoons || 1) - 1) + 1;
+              return fetch(base + '/meta/hopeCount.json', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(nextVal)
+              });
+            }).catch(() => {});
+        } else if (act === 'markArchived') {
+          fetch(base + '/meta/lastArchiveAt.json', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(Number(payload.timestamp || Date.now()))
+          }).catch(() => {});
+        }
       } catch (e) {}
     }
 
     function syncPullPublic() {
       if (!SYNC_ENDPOINT) return;
+      const base = SYNC_ENDPOINT.replace(/\/+$/, '');
       try {
-        fetch(SYNC_ENDPOINT + '?action=public')
-          .then(r => r.ok ? r.json() : null)
-          .then(data => {
-            if (!data) return;
-            if (Array.isArray(data.published)) {
-              const existingIds = new Set(DEFAULT_LETTERS.map(l => l.id));
-              const remotePublished = data.published.filter(l => l && l.id && !existingIds.has(l.id));
-              state.letters = [...remotePublished, ...DEFAULT_LETTERS];
-            }
-            if (typeof data.hopeCount === 'number' && data.hopeCount > (state.userMoons || 0)) {
-              state.userMoons = data.hopeCount;
-            }
-            saveState();
-            renderCounts();
-            renderLetter();
-            renderSky();
-          }).catch(() => {});
+        Promise.all([
+          fetch(base + '/letters.json').then(r => r.ok ? r.json() : null),
+          fetch(base + '/meta/hopeCount.json').then(r => r.ok ? r.json() : null)
+        ]).then(([lettersObj, hopeCount]) => {
+          if (lettersObj && typeof lettersObj === 'object') {
+            const existingIds = new Set(DEFAULT_LETTERS.map(l => l.id));
+            const remotePublished = Object.values(lettersObj)
+              .filter(l => l && l.id && l.status === 'published' && !existingIds.has(l.id))
+              .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+            state.letters = [...remotePublished, ...DEFAULT_LETTERS];
+          }
+          if (typeof hopeCount === 'number' && hopeCount > (state.userMoons || 0)) {
+            state.userMoons = hopeCount;
+          }
+          saveState();
+          renderCounts();
+          renderLetter();
+          renderSky();
+        }).catch(() => {});
       } catch (e) {}
     }
 
     function syncPullStudio() {
       if (!SYNC_ENDPOINT) {
-        showToast('Local mode active (add SYNC_ENDPOINT to sync Google Sheets)');
+        showToast('Local mode active');
         return;
       }
+      const base = SYNC_ENDPOINT.replace(/\/+$/, '');
       try {
-        fetch(SYNC_ENDPOINT + '?action=studio&passcode=' + encodeURIComponent(STUDIO_PASSCODE))
-          .then(r => r.ok ? r.json() : null)
+        fetch(base + '/.json')
+          .then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
           .then(data => {
-            if (!data || data.error) return;
-            if (Array.isArray(data.submitted)) state.pendingLetters = data.submitted;
-            if (Array.isArray(data.drafts)) state.draftLetters = data.drafts;
-            if (Array.isArray(data.notes)) state.keeperNotes = data.notes;
-            if (Array.isArray(data.published)) {
-              const existingIds = new Set(DEFAULT_LETTERS.map(l => l.id));
-              const remotePublished = data.published.filter(l => l && l.id && !existingIds.has(l.id));
-              state.letters = [...remotePublished, ...DEFAULT_LETTERS];
+            const root = (data && typeof data === 'object') ? data : {};
+            const allLetters = (root.letters && typeof root.letters === 'object')
+              ? Object.values(root.letters).filter(Boolean).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+              : [];
+            state.pendingLetters = allLetters.filter(l => l.status === 'submitted');
+            state.draftLetters = allLetters.filter(l => l.status === 'draft');
+            const existingIds = new Set(DEFAULT_LETTERS.map(l => l.id));
+            const remotePublished = allLetters.filter(l => l.status === 'published' && l.id && !existingIds.has(l.id));
+            state.letters = [...remotePublished, ...DEFAULT_LETTERS];
+
+            const allNotes = (root.notes && typeof root.notes === 'object')
+              ? Object.values(root.notes).filter(Boolean).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+              : [];
+            state.keeperNotes = allNotes;
+
+            const meta = (root.meta && typeof root.meta === 'object') ? root.meta : {};
+            if (typeof meta.hopeCount === 'number' && meta.hopeCount > (state.userMoons || 0)) {
+              state.userMoons = meta.hopeCount;
             }
-            if (typeof data.lastArchiveAt === 'number' && data.lastArchiveAt > 0) {
-              try { localStorage.setItem(ARCHIVE_REMINDER_KEY, String(data.lastArchiveAt)); } catch (e) {}
+            if (typeof meta.lastArchiveAt === 'number' && meta.lastArchiveAt > 0) {
+              try { localStorage.setItem(ARCHIVE_REMINDER_KEY, String(meta.lastArchiveAt)); } catch (e) {}
             }
             saveState();
             renderCounts();
             renderStudio();
             renderLetter();
-            showToast('Synced with Google Sheets');
-          }).catch(() => showToast('Could not reach Google Sheets right now'));
+            showToast('Synced live');
+          }).catch(() => showToast('Could not reach live sync right now'));
       } catch (e) {}
     }
 
