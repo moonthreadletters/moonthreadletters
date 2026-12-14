@@ -5555,7 +5555,13 @@
           fetch(base + '/meta/hopeCount.json')
             .then(r => r.ok ? r.json() : 0)
             .then(cur => {
-              const nextVal = Math.max(Number(cur) || 0, (state.userMoons || 1) - 1) + 1;
+              const nextVal = (Number(cur) || 0) + 1;
+              state.userMoons = nextVal;
+              saveState();
+              renderCounts();
+              if (document.getElementById('studioVisitStats')) {
+                document.getElementById('studioVisitStats').textContent = `I Am Here: 🌕 ${state.userMoons || 0}  ·  Visits: ${state.totalVisits || 1}`;
+              }
               return fetch(base + '/meta/hopeCount.json', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
@@ -5567,9 +5573,10 @@
             .then(r => r.ok ? r.json() : 0)
             .then(cur => {
               const nextVal = (Number(cur) || 0) + 1;
-              if (nextVal > (state.totalVisits || 0)) {
-                state.totalVisits = nextVal;
-                saveState();
+              state.totalVisits = nextVal;
+              saveState();
+              if (document.getElementById('studioVisitStats')) {
+                document.getElementById('studioVisitStats').textContent = `I Am Here: 🌕 ${state.userMoons || 0}  ·  Visits: ${state.totalVisits || 1}`;
               }
               return fetch(base + '/meta/visitCount.json', {
                 method: 'PUT',
@@ -5609,10 +5616,12 @@
               .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
             state.letters = [...remotePublished, ...DEFAULT_LETTERS];
           }
-          if (typeof hopeCount === 'number' && hopeCount > (state.userMoons || 0)) {
+          if (typeof hopeCount === 'number') {
             state.userMoons = hopeCount;
           }
-          if (typeof visitCount === 'number' && visitCount > (state.totalVisits || 0)) {
+          if (typeof visitCount === 'number' && !countedThisSession) {
+            state.totalVisits = visitCount;
+          } else if (typeof visitCount === 'number' && visitCount >= (state.totalVisits || 0)) {
             state.totalVisits = visitCount;
           }
           saveState();
@@ -5649,10 +5658,10 @@
             state.keeperNotes = allNotes;
 
             const meta = (root.meta && typeof root.meta === 'object') ? root.meta : {};
-            if (typeof meta.hopeCount === 'number' && meta.hopeCount > (state.userMoons || 0)) {
+            if (typeof meta.hopeCount === 'number') {
               state.userMoons = meta.hopeCount;
             }
-            if (typeof meta.visitCount === 'number' && meta.visitCount > (state.totalVisits || 0)) {
+            if (typeof meta.visitCount === 'number') {
               state.totalVisits = meta.visitCount;
             }
             if (typeof meta.lastArchiveAt === 'number' && meta.lastArchiveAt > 0) {
