@@ -2859,7 +2859,7 @@
       <div class="pv-stage">
         <div id="pvPaperWrap" style="display:flex; flex-direction:column; gap:10px;"></div>
       </div>
-      <p id="pvKindNote" class="pv-kind-note">For personal comfort and quiet reflection only; not a substitute for professional or crisis care.</p>
+      <p id="pvKindNote" class="pv-kind-note">For free personal comfort only; not for sale, therapy, or crisis care.</p>
       <div class="pv-actions">
         <button type="button" class="pill-btn" data-close="printPreviewModal" id="pvCancelBtn" style="font-size:12px;">Cancel</button>
         <button type="button" class="pill-btn btn-terra" id="pvConfirmPrintBtn" style="font-size:12px; font-weight:600;">🖨️ Print / Save PDF</button>
@@ -4899,7 +4899,7 @@
             ${theme === 'crescent' ? buildCrescentBottomSeal_('pv_bs_' + pIdx) : ''}
             ${isLast ? `
               <div class="pv-foot" style="text-align:${footAlign}; padding-right:${footPadRight};">
-                Moonthread Letters | Letters weave moonlight into comfort.<br>Website: ${escapeHtml(siteUrl)}
+                Moonthread Letters | Letters weave moonlight into comfort.<br>Instagram | Threads: @moonthreadletters
               </div>` : ''}
           </div>`;
       }).join('');
@@ -4919,8 +4919,8 @@
       setTxt('pvCancelBtn', isTl ? 'Kanselahin' : 'Cancel');
       setTxt('pvConfirmPrintBtn', isTl ? '🖨️ I-print / I-save ang PDF' : '🖨️ Print / Save PDF');
       setTxt('pvKindNote', isTl
-        ? 'Para sa pansariling ginhawa at pagninilay lamang; hindi pamalit sa propesyonal o crisis care.'
-        : 'For personal comfort and quiet reflection only; not a substitute for professional or crisis care.');
+        ? 'Para sa libreng pansariling ginhawa lamang; hindi ipinagbibili, hindi therapy, at hindi para sa krisis.'
+        : 'For free personal comfort only; not for sale, therapy, or crisis care.');
       activePreviewTheme = resolvePrintTheme_(pvSelectedThemeChoice);
       closePvMenus_();
       renderPrintPreview();
@@ -5006,7 +5006,7 @@
               ${isLast ? `<div class="sig">A Moonlight Weaver</div>` : ''}
             </div>
             ${theme === 'crescent' ? buildCrescentBottomSeal_('pr_bs_' + pIdx) : ''}
-            ${isLast ? `<div class="foot">Moonthread Letters | Letters weave moonlight into comfort.<br>Website: ${escapeHtml(siteUrl)}</div>` : ''}
+            ${isLast ? `<div class="foot">Moonthread Letters | Letters weave moonlight into comfort.<br>Instagram | Threads: @moonthreadletters</div>` : ''}
           </div>`;
       }).join('');
 
